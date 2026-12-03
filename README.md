@@ -117,3 +117,7 @@ python -m pytest tests     # schedule and prompt logic, no Home Assistant needed
 ```
 
 CI runs hassfest, HACS validation and the tests.
+
+## License
+
+[MIT](LICENSE)
