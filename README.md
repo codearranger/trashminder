@@ -61,7 +61,7 @@ TrashMinder asks Home Assistant for the camera's still image, so any camera that
 
 Google's still-image API (`GenerateImage`) stopped working for cameras moved to the Google Home app. These cameras only offer WebRTC, and Home Assistant itself returns a dummy black image for them. TrashMinder detects this case and instead:
 
-1. registers the camera in [go2rtc](https://github.com/AlexxIT/go2rtc), using the credentials from Home Assistant's own Nest integration (nothing is copied to disk), and
+1. registers the camera in [go2rtc](https://github.com/AlexxIT/go2rtc), using the credentials from Home Assistant's own Nest integration (TrashMinder doesn't store them itself, but go2rtc 1.10+ saves registered streams, including the Nest refresh token, in its own `go2rtc.yaml`), and
 2. grabs one live keyframe and decodes it to a full-resolution JPEG.
 
 **You need go2rtc**: on Home Assistant OS install the **go2rtc add-on** (**1.10.0 or newer**; 1.9.15 can hang on a cold stream). It is found automatically. Otherwise enter its URL under *Advanced*. A snapshot takes about 3 to 4 seconds.
