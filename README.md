@@ -1,260 +1,119 @@
 # TrashMinder 🗑️
 
-An intelligent trash bin monitoring system for Home Assistant using AppDaemon and GPT-5 Vision.
+**Never forget trash night again.** TrashMinder looks at your curb with a camera, asks an AI whether the bins are out, and nags you until they are.
 
-## Overview
+It is a [HACS](https://hacs.xyz) custom integration for Home Assistant. Everything is set up from the UI. There are no add-ons, secrets files or YAML to edit.
 
-TrashMinder automatically monitors your trash bin placement using computer vision to ensure you never forget to put your bins out for collection. It captures images from your security camera, analyzes them with GPT-5 to detect if bins are positioned at the curb, and sends push notifications if they're not detected during the collection window.
+[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=codearranger&repository=trashminder&category=integration)
 
-## How It Works
+## How it works
 
 ```mermaid
 graph TD
-    A[Wednesday 3:00 PM] -->|Start Monitoring| B[Capture Camera Image]
-    B --> C[Send to GPT-5 Vision API]
-    C --> D{Trash Bin<br/>at Curb?}
-    D -->|Yes| E[Log Success]
-    D -->|No| F[Send Pushover Alert<br/>with Image]
-    E --> G[Wait 1 Hour]
-    F --> G
-    G --> H{Thursday<br/>9:00 AM?}
-    H -->|No| B
-    H -->|Yes| I[End Monitoring]
-    
-    style A fill:#e1f5fe
-    style I fill:#e1f5fe
-    style F fill:#ffccbc
-    style E fill:#c8e6c9
-    style C fill:#fff3e0
+    A[Evening before pickup, 3 PM] --> B[Grab a frame from your camera]
+    B --> C[Home Assistant AI Task<br/>OpenAI, Gemini, Anthropic, ...]
+    C --> D{Bins at the curb?}
+    D -->|No| E[Notify with the photo]
+    D -->|Yes| F[Confirm once and stop for this pickup]
+    E --> G[Wait for the next check]
+    G --> B
+    F --> H[Pickup morning: monitoring window closes]
+    G -->|window closes| H
 ```
 
-## Features
-
-- 📷 **Automated Image Capture**: Takes snapshots from your security camera hourly
-- 🤖 **AI-Powered Detection**: Uses GPT-5 vision to intelligently detect trash bins near the street
-- 📱 **Push Notifications**: Sends alerts via Pushover with attached camera images when bins aren't detected
-- ⏰ **Smart Scheduling**: Monitors from Wednesday 3 PM to Thursday 9 AM (customizable)
-- 🧪 **Test Mode**: Run checks every minute for testing and validation
-- 📊 **Confidence Scoring**: Reports detection confidence levels (high/medium/low)
-- 🏠 **Home Assistant Entity**: Creates `binary_sensor.trashminder_trash_bin_present` for automation integration
-
-## 🌙 Nighttime Detection Enhancement
-
-For improved detection accuracy during nighttime or in low-light infrared camera conditions, it's recommended to add **reflective tape in the shape of a "T"** to your trash bins:
-
-- **What**: Use white or silver reflective tape (available at hardware stores or online)
-- **Where**: Place on the back or side of your bins facing the camera
-- **How**: Form a clear T-shape that will be visible in infrared/nighttime images
-- **Why**: The bright white T-shape helps GPT-5 definitively identify your bins in dark conditions
-
-This enhancement is optional but highly recommended for users with infrared security cameras or bins that are difficult to see at night.
+- **Any camera**: anything that gives Home Assistant a still image works (ONVIF, RTSP, UniFi, Reolink, Ring, ...). **Google Home / Nest cameras** work too, even though Google removed their still-image API. See [Camera support](#camera-support).
+- **Any AI**: it uses Home Assistant's [AI Task](https://www.home-assistant.io/integrations/ai_task/), so you pick the provider (OpenAI, Google Gemini, Anthropic, local models, ...). TrashMinder never sees an API key.
+- **Any notification**: pick one or more `notify.*` services. The snapshot is attached for the Home Assistant mobile app, Pushover and Telegram.
+- **Smart schedule**: it monitors from the evening before pickup until pickup morning, with a holiday-aware pickup day and optional alternate-week bins (for example recycling every other week).
+- **Stops nagging** once it has seen the bins for that pickup, and restarts on the next one.
+- **Full-resolution frames**: the AI gets the camera's native image, with no downscaling.
 
 ## Installation
 
-### Prerequisites
+1. In HACS, choose **⋮ → Custom repositories**, add `https://github.com/codearranger/trashminder` as an **Integration**, then download **TrashMinder**. (Or use the button above.)
+2. Restart Home Assistant.
+3. Add the integration: **Settings → Devices & services → Add integration → TrashMinder**.
 
-1. **Home Assistant** with AppDaemon add-on installed
-2. **Camera Entity** configured in Home Assistant (e.g., `camera.front_yard`)
-3. **OpenAI API Key** with GPT-5 access https://platform.openai.com/api-keys
-4. **Pushover Account** with API token and user key https://pushover.net/
+   [![Add the integration to your Home Assistant.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=trashminder)
 
-### Step 1: Install and Configure AppDaemon
+Requirements: Home Assistant **2025.8 or newer** (for AI Task) and at least one AI Task entity, for example from the [OpenAI](https://www.home-assistant.io/integrations/openai_conversation/), [Google Generative AI](https://www.home-assistant.io/integrations/google_generative_ai_conversation/) or [Anthropic](https://www.home-assistant.io/integrations/anthropic/) integration.
 
-1. **Install AppDaemon** (if not already installed):
-   - Navigate to **Settings** → **Add-ons** → **Add-on Store**
-   - Search for "AppDaemon" and install it
+## Setup
 
-2. **Add Required Python Package**:
-   - Go to **Settings** → **Add-ons** → **AppDaemon** → **Configuration**
-   - Or navigate directly to: http://homeassistant:8123/hassio/addon/a0d7b954_appdaemon/config
-   - In the configuration page, add the OpenAI package:
-     ```yaml
-     python_packages:
-       - openai
-     ```
-   - Click **Save**
+The setup wizard has four short steps. All of it can be changed later under **Configure** on the integration.
 
-3. **Start AppDaemon**:
-   - Click **Start** (or **Restart** if already running)
-   - The OpenAI package will be installed automatically on startup
+| Step | What you set |
+|------|--------------|
+| Devices | the camera that sees your curb, the AI Task entity, and the notification service(s) |
+| Schedule | pickup day, when to start and stop checking, how often, holidays |
+| Detection & bins | an optional marker on your bins, hints for the AI, which bins go out when |
+| Advanced | a go2rtc stream or URL, or a full prompt override (rarely needed) |
 
-### Step 2: Configure Secrets
+**Pickup window.** Defaults: the evening before pickup at 15:00 until 07:00 on pickup day, checking every 60 minutes. A holiday between Monday and your pickup day pushes that week's pickup back one day, so list your holidays (`YYYY-MM-DD`, one per line).
 
-Add the following to your AppDaemon `secrets.yaml` file:
+**Alternate-week bins.** Set "Bins out every pickup" (for example `Trash, Yard Waste`), "Bins out every other pickup" (`Recycling`) and one date on which the alternate bins are collected. The notification then names the right bins.
 
-```yaml
-# /addon_configs/a0d7b954_appdaemon/secrets.yaml
-openai_api_key: "sk-proj-xxxxxxxxxxxxx"
-pushover_user_key: "uxxxxxxxxxxxxx"
-pushover_api_token: "axxxxxxxxxxxxx"
-```
+## Camera support
 
-### Step 3: Install TrashMinder
+TrashMinder asks Home Assistant for the camera's still image, so any camera that works in a Home Assistant picture card should work here.
 
-1. Create the TrashMinder directory:
-   ```bash
-   mkdir -p /addon_configs/a0d7b954_appdaemon/apps/trashminder
-   ```
+### Google Home / Nest cameras
 
-2. Copy the TrashMinder files:
-   - `trashminder.py` → `/addon_configs/a0d7b954_appdaemon/apps/trashminder/trashminder.py`
-   - `trashminder.yaml` → `/addon_configs/a0d7b954_appdaemon/apps/trashminder/trashminder.yaml`
+Google's still-image API (`GenerateImage`) stopped working for cameras moved to the Google Home app. These cameras only offer WebRTC, and Home Assistant itself returns a dummy black image for them. TrashMinder detects this case and instead:
 
-3. Update the configuration in `trashminder.yaml`:
-   ```yaml
-   trashminder:
-     module: trashminder
-     class: TrashMinder
-     
-     # Your camera entity ID
-     camera_entity: camera.front_yard
-     
-     # API credentials (stored in secrets.yaml)
-     openai_api_key: !secret openai_api_key
-     pushover_user_key: !secret pushover_user_key
-     pushover_api_token: !secret pushover_api_token
-     
-     # Schedule configuration (optional - these are the defaults)
-     start_day: wed           # Day to start monitoring (mon, tue, wed, thu, fri, sat, sun)
-     start_time: "15:00:00"   # Time to start (24-hour format)
-     end_day: thu             # Day to end monitoring
-     end_time: "09:00:00"     # Time to end (24-hour format)
-     
-     # Set to true for testing (checks every minute)
-     test_mode: false
-   ```
+1. registers the camera in [go2rtc](https://github.com/AlexxIT/go2rtc), using the credentials from Home Assistant's own Nest integration (nothing is copied to disk), and
+2. grabs one live keyframe and decodes it to a full-resolution JPEG.
 
-### Step 4: Restart AppDaemon
+**You need go2rtc**: on Home Assistant OS install the **go2rtc add-on** (**1.10.0 or newer**; 1.9.15 can hang on a cold stream). It is found automatically. Otherwise enter its URL under *Advanced*. A snapshot takes about 3 to 4 seconds.
 
-Restart the AppDaemon add-on to load TrashMinder:
-1. Go to **Settings** → **Add-ons** → **AppDaemon**
-2. Click **Restart**
+### Any other WebRTC / RTSP camera in go2rtc
 
-## Configuration Options
+Enter the name of an existing go2rtc stream under *Advanced → go2rtc stream name* and TrashMinder will pull its frames from there.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `camera_entity` | Yes | `camera.front_yard` | Home Assistant camera entity ID |
-| `openai_api_key` | Yes | - | OpenAI API key for GPT-5 access |
-| `pushover_user_key` | Yes | - | Pushover user key for notifications |
-| `pushover_api_token` | Yes | - | Pushover API token |
-| `start_day` | No | `wed` | Day of week to start monitoring (mon, tue, wed, thu, fri, sat, sun) |
-| `start_time` | No | `15:00:00` | Time to start monitoring (24-hour format) |
-| `end_day` | No | `thu` | Day of week to end monitoring |
-| `end_time` | No | `09:00:00` | Time to end monitoring (24-hour format) |
-| `test_mode` | No | `false` | Enable test mode (checks every minute) |
+## Notifications
 
-## Testing
+| Service | Image |
+|---------|-------|
+| `notify.mobile_app_*` (HA Companion app) | ✅ attached (via the `Last snapshot` image entity) |
+| `notify.pushover` ([Pushover integration](https://www.home-assistant.io/integrations/pushover/)) | ✅ attached (field-tested) |
+| `notify.telegram*` | attached (not yet field-tested) |
+| anything else | text only |
 
-Enable test mode to verify everything is working:
+Pushover and Telegram attach the file from the Home Assistant media folder, which Home Assistant already allows. Messages look like **"Take the bins out: Bins not seen at the curb. Tomorrow's pickup (Trash, Yard Waste) - please put the bins out."** If the check itself fails (camera down, AI error), you get a "could not check" notification rather than silence.
 
-1. Set `test_mode: true` in `trashminder.yaml`
-2. Restart AppDaemon
-3. Check AppDaemon logs for test notifications
-4. Verify you receive Pushover notifications with camera images
+## Night-time detection tip 🌙
 
-## Monitoring Schedule
+Infrared night images make dark bins hard to see. Put a strip of **reflective tape** (a "T" works well) on your bins and describe it in *Detection → Marker on your bins* (for example `bright white T-shaped reflective tape`). The prompt then treats that marker as definitive proof the bin is yours. It also ignores neighbours' bins across the street.
 
-**Normal Mode:**
-- Starts: Configurable day and time (default: Wednesday 3:00 PM)
-- Ends: Configurable day and time (default: Thursday 9:00 AM)  
-- Frequency: Hourly checks with ±5 minute random offset
+## Entities
 
-You can customize the monitoring schedule to match your trash collection day. For example, if your trash is collected on Monday morning, you could set:
-- `start_day: sun`
-- `start_time: "15:00:00"` 
-- `end_day: mon`
-- `end_time: "09:00:00"`
+| Entity | Purpose |
+|--------|---------|
+| `binary_sensor.trashminder_bins_at_curb` | on when the last check this pickup saw the bins. Attributes: `confidence`, `description`, `last_checked`, `error` |
+| `binary_sensor.trashminder_monitoring` | on while the monitoring window is open |
+| `sensor.trashminder_next_pickup` | next pickup date, with `bins` and the window start and end |
+| `switch.trashminder_monitoring_enabled` | pause monitoring (for example on vacation) |
+| `button.trashminder_check_now` | run a check right now; sends a `[Test]` notification |
+| `image.trashminder_last_snapshot` | the last frame the AI looked at |
 
-**Test Mode:**
-- Runs every 60 seconds continuously
-- Sends notifications even when bins are detected (for testing)
+Use them in your own automations, for example a dashboard card, or to turn on a light until the bins are out.
 
 ## Troubleshooting
 
-### Check AppDaemon Logs
+- **Press *Check now*.** It runs the whole pipeline and sends a `[Test]` notification. The `Bins at curb` entity shows the AI's reasoning in its `description` attribute, and `Last snapshot` shows exactly what it saw.
+- **"go2rtc not reachable"**: install or start the go2rtc add-on, or set its URL under *Advanced*.
+- **Detection is unreliable at night**: add a reflective marker, mention it in the settings, or try a stronger AI model in your AI Task integration.
+- **No image in Pushover / Telegram**: the file lives under the Home Assistant media folder (`/media/trashminder/`). Make sure it is not blocked by `allowlist_external_dirs`.
+- Logs: set `custom_components.trashminder: debug` under `logger:` in `configuration.yaml`.
 
-View logs to diagnose issues:
+## Migrating from v1 (AppDaemon)
+
+Version 2 replaces the AppDaemon app and the Pushover/OpenAI secrets in AppDaemon. Remove `trashminder.py` and `trashminder.yaml` from your AppDaemon `apps` folder, install the integration as above, and add the **Pushover** integration in Home Assistant if you want to keep using Pushover. The old code is preserved at the [`legacy-appdaemon-v1`](https://github.com/codearranger/trashminder/tree/legacy-appdaemon-v1) tag.
+
+## Development
+
 ```bash
-# In Home Assistant terminal
-docker logs addon_a0d7b954_appdaemon
+python -m pytest tests     # schedule and prompt logic, no Home Assistant needed
 ```
 
-### Common Issues
-
-1. **"ModuleNotFoundError: No module named 'openai'"**
-   - Ensure you added `openai` to the `python_packages` in AppDaemon configuration
-   - Restart AppDaemon after adding the package
-   - Check AppDaemon logs to confirm the package installed successfully
-
-2. **"No SUPERVISOR_TOKEN found"**
-   - Ensure AppDaemon has proper Home Assistant integration
-   - Restart the AppDaemon add-on
-
-3. **Camera image capture fails**
-   - Verify camera entity ID is correct
-   - Check camera is accessible in Home Assistant
-   - Ensure AppDaemon has permission to access the camera
-
-4. **GPT-5 API errors**
-   - Verify OpenAI API key is valid
-   - Check you have GPT-5 access on your OpenAI account
-   - Monitor API usage limits
-
-5. **Pushover notifications not received**
-   - Verify Pushover credentials are correct
-   - Check Pushover app is installed on your device
-   - Test Pushover separately using their API
-
-## API Usage & Costs
-
-- **OpenAI GPT-5**: ~$0.01-0.02 per image analysis
-- **Weekly cost estimate**: $0.18-0.36 (18 hourly checks)
-- **Monthly cost estimate**: $0.72-1.44
-
-## Privacy & Security
-
-- Images are sent to OpenAI for analysis only
-- No images are stored permanently by the app
-- API keys are stored in `secrets.yaml` (never commit to git)
-- All logs sanitize sensitive information
-
-## Contributing
-
-Feel free to submit issues and enhancement requests!
-
-## License
-
-This project is provided as-is for personal use. Modify and distribute as needed.
-
-## Home Assistant Entity
-
-TrashMinder creates a binary sensor entity that you can use in automations and dashboards:
-
-**Entity ID:** `binary_sensor.trashminder_trash_bin_present`
-
-**States:**
-- `on`: Trash bin detected at the curb
-- `off`: Trash bin not detected (or monitoring window ended)
-
-**Attributes:**
-- `friendly_name`: "Trash Bin at Curb"
-- `device_class`: "presence"
-- `icon`: Changes based on detection status
-- `last_checked`: Timestamp of last check
-- `confidence`: Detection confidence (high/medium/low)
-- `description`: Description of what was detected
-- `detected`: Boolean detection status
-
-The entity automatically resets to `off` when the monitoring window ends.
-
-## Support
-
-For issues or questions:
-1. Check the troubleshooting section
-2. Review AppDaemon logs
-3. Verify all API credentials and entities
-
----
-
-*Never forget trash day again! 🗑️*
+CI runs hassfest, HACS validation and the tests.

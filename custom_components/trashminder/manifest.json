@@ -1,0 +1,14 @@
+{
+  "domain": "trashminder",
+  "name": "TrashMinder",
+  "version": "2.0.0",
+  "codeowners": ["@codearranger"],
+  "config_flow": true,
+  "dependencies": ["camera", "ai_task", "media_source"],
+  "after_dependencies": ["go2rtc", "nest", "stream"],
+  "documentation": "https://github.com/codearranger/trashminder",
+  "issue_tracker": "https://github.com/codearranger/trashminder/issues",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": []
+}

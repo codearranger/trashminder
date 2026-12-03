@@ -1,0 +1,131 @@
+{
+  "config": {
+    "abort": {"already_configured": "TrashMinder is already set up for this camera."},
+    "error": {"no_notify": "Pick at least one notification service."},
+    "step": {
+      "user": {
+        "title": "TrashMinder: devices",
+        "description": "Choose the camera that can see your curb, the AI Task entity that analyses the picture (set one up under Settings > Devices & services, e.g. OpenAI, Google Gemini or Anthropic), and where to send reminders.",
+        "data": {
+          "camera_entity": "Camera",
+          "ai_task_entity": "AI Task",
+          "notify_services": "Notification services"
+        },
+        "data_description": {
+          "notify_services": "Any notify service, e.g. notify.mobile_app_your_phone or notify.pushover. The snapshot is attached for mobile_app, pushover and telegram."
+        }
+      },
+      "schedule": {
+        "title": "TrashMinder: schedule",
+        "description": "Monitoring opens on the evening before pickup and closes on pickup morning, checking at the interval you choose.",
+        "data": {
+          "pickup_day": "Pickup day",
+          "start_time": "Start checking at",
+          "end_time": "Stop checking at (pickup day)",
+          "lead_days": "Start this many days before pickup",
+          "interval_minutes": "Check every (minutes)",
+          "holidays": "Holidays"
+        },
+        "data_description": {
+          "holidays": "Dates (YYYY-MM-DD, one per line or comma separated). A holiday between Monday and your pickup day pushes that week's pickup back one day."
+        }
+      },
+      "detection": {
+        "title": "TrashMinder: detection and bins",
+        "description": "Optional tuning. A bin marker (for example reflective tape) makes night detection far more reliable.",
+        "data": {
+          "bin_marker": "Marker on your bins",
+          "extra_hints": "Extra hints for the AI",
+          "bins_always": "Bins out every pickup",
+          "bins_alternate": "Bins out every other pickup",
+          "alternate_anchor": "A date the alternate bins are collected",
+          "notify_on_detect": "Send a confirmation when the bins are detected"
+        },
+        "data_description": {
+          "bin_marker": "e.g. bright white T-shaped reflective tape",
+          "extra_hints": "e.g. Our bins are green and sit left of the mailbox.",
+          "bins_always": "Comma separated, e.g. Trash, Yard Waste",
+          "bins_alternate": "e.g. Recycling"
+        }
+      },
+      "advanced": {
+        "title": "TrashMinder: advanced",
+        "description": "Only needed for special cameras or prompt tuning.",
+        "data": {
+          "go2rtc_stream": "go2rtc stream name",
+          "go2rtc_url": "go2rtc URL",
+          "custom_prompt": "Replace the AI prompt entirely"
+        },
+        "data_description": {
+          "go2rtc_stream": "Take frames from this existing go2rtc stream instead of the camera entity.",
+          "go2rtc_url": "Only if go2rtc is not auto-detected, e.g. http://192.168.1.10:1984. Google Home / Nest cameras use go2rtc automatically.",
+          "custom_prompt": "Leave empty to use the built-in, tested prompt."
+        }
+      }
+    }
+  },
+  "options": {
+    "error": {"no_notify": "Pick at least one notification service."},
+    "step": {
+      "user": {
+        "title": "TrashMinder: devices",
+        "data": {
+          "camera_entity": "Camera",
+          "ai_task_entity": "AI Task",
+          "notify_services": "Notification services"
+        }
+      },
+      "schedule": {
+        "title": "TrashMinder: schedule",
+        "data": {
+          "pickup_day": "Pickup day",
+          "start_time": "Start checking at",
+          "end_time": "Stop checking at (pickup day)",
+          "lead_days": "Start this many days before pickup",
+          "interval_minutes": "Check every (minutes)",
+          "holidays": "Holidays"
+        },
+        "data_description": {
+          "holidays": "Dates (YYYY-MM-DD, one per line or comma separated)."
+        }
+      },
+      "detection": {
+        "title": "TrashMinder: detection and bins",
+        "data": {
+          "bin_marker": "Marker on your bins",
+          "extra_hints": "Extra hints for the AI",
+          "bins_always": "Bins out every pickup",
+          "bins_alternate": "Bins out every other pickup",
+          "alternate_anchor": "A date the alternate bins are collected",
+          "notify_on_detect": "Send a confirmation when the bins are detected"
+        }
+      },
+      "advanced": {
+        "title": "TrashMinder: advanced",
+        "data": {
+          "go2rtc_stream": "go2rtc stream name",
+          "go2rtc_url": "go2rtc URL",
+          "custom_prompt": "Replace the AI prompt entirely"
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekday": {
+      "options": {
+        "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday",
+        "fri": "Friday", "sat": "Saturday", "sun": "Sunday"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "bin_at_curb": {"name": "Bins at curb"},
+      "monitoring": {"name": "Monitoring"}
+    },
+    "sensor": {"next_pickup": {"name": "Next pickup"}},
+    "button": {"check_now": {"name": "Check now"}},
+    "switch": {"enabled": {"name": "Monitoring enabled"}},
+    "image": {"last_snapshot": {"name": "Last snapshot"}}
+  }
+}
