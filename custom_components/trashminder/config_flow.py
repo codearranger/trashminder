@@ -25,6 +25,7 @@ from .const import (
     CONF_INTERVAL,
     CONF_LEAD_DAYS,
     CONF_NOTIFY,
+    CONF_NOTIFY_ENTITIES,
     CONF_NOTIFY_ON_DETECT,
     CONF_PICKUP_DAY,
     CONF_START_TIME,
@@ -57,12 +58,17 @@ def _devices_schema(hass: HomeAssistant, d: dict) -> vol.Schema:
             vol.Required(CONF_AI_TASK, default=d.get(CONF_AI_TASK, vol.UNDEFINED)): (
                 selector.EntitySelector(selector.EntitySelectorConfig(domain="ai_task"))
             ),
-            vol.Required(CONF_NOTIFY, default=d.get(CONF_NOTIFY, [])): selector.SelectSelector(
+            vol.Optional(CONF_NOTIFY, default=d.get(CONF_NOTIFY, [])): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=_notify_services(hass),
                     multiple=True,
                     custom_value=True,
                     mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(CONF_NOTIFY_ENTITIES, default=d.get(CONF_NOTIFY_ENTITIES, [])): (
+                selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="notify", multiple=True)
                 )
             ),
         }
@@ -145,7 +151,7 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     for key in (CONF_INTERVAL, CONF_LEAD_DAYS):
         if key in out:
             out[key] = int(out[key])
-    return {k: v for k, v in out.items() if v not in (None, "")}
+    return {k: v for k, v in out.items() if v not in (None, "") or k in (CONF_NOTIFY, CONF_NOTIFY_ENTITIES)}
 
 
 class _StepsMixin:
@@ -158,17 +164,12 @@ class _StepsMixin:
         return self._data
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
         if user_input is not None:
-            if not user_input.get(CONF_NOTIFY):
-                errors[CONF_NOTIFY] = "no_notify"
-            else:
-                self._data.update(_clean(user_input))
-                return await self.async_step_schedule()
+            self._data.update(_clean(user_input))
+            return await self.async_step_schedule()
         return self.async_show_form(
             step_id="user",
-            data_schema=_devices_schema(self.hass, {**self._defaults(), **(user_input or {})}),
-            errors=errors,
+            data_schema=_devices_schema(self.hass, self._defaults()),
         )
 
     async def async_step_schedule(

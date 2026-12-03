@@ -23,7 +23,7 @@ graph TD
 
 - **Any camera**: anything that gives Home Assistant a still image works (ONVIF, RTSP, UniFi, Reolink, Ring, ...). **Google Home / Nest cameras** work too, even though Google removed their still-image API. See [Camera support](#camera-support).
 - **Any AI**: it uses Home Assistant's [AI Task](https://www.home-assistant.io/integrations/ai_task/), so you pick the provider (OpenAI, Google Gemini, Anthropic, local models, ...). TrashMinder never sees an API key.
-- **Any notification**: pick one or more `notify.*` services. The snapshot is attached for the Home Assistant mobile app, Pushover and Telegram.
+- **Any notification, or none**: use Home Assistant's built-in notification bell (the default, no setup), the Companion mobile app, or any other `notify` service. The snapshot is attached for the mobile app, Pushover and Telegram.
 - **Smart schedule**: it monitors from the evening before pickup until pickup morning, with a holiday-aware pickup day and optional alternate-week bins (for example recycling every other week).
 - **Stops nagging** once it has seen the bins for that pickup, and restarts on the next one.
 - **Full-resolution frames**: the AI gets the camera's native image, with no downscaling.
@@ -44,7 +44,7 @@ The setup wizard has four short steps. All of it can be changed later under **Co
 
 | Step | What you set |
 |------|--------------|
-| Devices | the camera that sees your curb, the AI Task entity, and the notification service(s) |
+| Devices | the camera that sees your curb and the AI Task entity. Notification targets are optional |
 | Schedule | pickup day, when to start and stop checking, how often, holidays |
 | Detection & bins | an optional marker on your bins, hints for the AI, which bins go out when |
 | Advanced | a go2rtc stream or URL, or a full prompt override (rarely needed) |
@@ -72,14 +72,18 @@ Enter the name of an existing go2rtc stream under *Advanced → go2rtc stream na
 
 ## Notifications
 
-| Service | Image |
-|---------|-------|
-| `notify.mobile_app_*` (HA Companion app) | ✅ attached (via the `Last snapshot` image entity) |
-| `notify.pushover` ([Pushover integration](https://www.home-assistant.io/integrations/pushover/)) | ✅ attached (field-tested) |
-| `notify.telegram*` | attached (not yet field-tested) |
-| anything else | text only |
+Notifications are **optional and need no extra service**. Leave the notification fields empty and TrashMinder posts to Home Assistant's own **notification bell** (a persistent notification), so reminders work out of the box. To get push alerts, pick one or more targets under *Devices*:
 
-Pushover and Telegram attach the file from the Home Assistant media folder, which Home Assistant already allows. Messages look like **"Take the bins out: Bins not seen at the curb. Tomorrow's pickup (Trash, Yard Waste) - please put the bins out."** If the check itself fails (camera down, AI error), you get a "could not check" notification rather than silence.
+| Target | Image |
+|--------|-------|
+| *(nothing selected)*: HA notification bell | text only |
+| `notify.mobile_app_*` (HA Companion app) | ✅ attached (via the `Last snapshot` image entity) |
+| `notify.pushover` ([Pushover integration](https://www.home-assistant.io/integrations/pushover/), optional) | ✅ attached (field-tested) |
+| `notify.telegram*` | attached (not yet field-tested) |
+| any other `notify.*` action | text only |
+| notify entities (`notify.send_message` style) | text only |
+
+Pushover is just one choice, not a requirement. Messages look like **"Take the bins out: Bins not seen at the curb. Tomorrow's pickup (Trash, Yard Waste) - please put the bins out."** If the check itself fails (camera down, AI error) you get a "could not check" notification rather than silence.
 
 ## Night-time detection tip 🌙
 
@@ -108,7 +112,7 @@ Use them in your own automations, for example a dashboard card, or to turn on a 
 
 ## Migrating from v1 (AppDaemon)
 
-Version 2 replaces the AppDaemon app and the Pushover/OpenAI secrets in AppDaemon. Remove `trashminder.py` and `trashminder.yaml` from your AppDaemon `apps` folder, install the integration as above, and add the **Pushover** integration in Home Assistant if you want to keep using Pushover. The old code is preserved at the [`legacy-appdaemon-v1`](https://github.com/codearranger/trashminder/tree/legacy-appdaemon-v1) tag.
+Version 2 replaces the AppDaemon app and the Pushover/OpenAI secrets in AppDaemon. Remove `trashminder.py` and `trashminder.yaml` from your AppDaemon `apps` folder, install the integration as above, and pick a notification target (the mobile app, or Home Assistant's Pushover integration if you want to keep using Pushover) or leave it empty to use the notification bell. The old code is preserved at the [`legacy-appdaemon-v1`](https://github.com/codearranger/trashminder/tree/legacy-appdaemon-v1) tag.
 
 ## Development
 

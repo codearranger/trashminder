@@ -30,6 +30,7 @@ from .const import (
     CONF_INTERVAL,
     CONF_LEAD_DAYS,
     CONF_NOTIFY,
+    CONF_NOTIFY_ENTITIES,
     CONF_NOTIFY_ON_DETECT,
     CONF_PICKUP_DAY,
     CONF_START_TIME,
@@ -39,6 +40,7 @@ from .const import (
     DEFAULT_PICKUP_DAY,
     DEFAULT_START_TIME,
     DOMAIN,
+    FALLBACK_NOTIFY_SERVICE,
     SIGNAL_UPDATE,
     STORAGE_VERSION,
 )
@@ -216,6 +218,9 @@ class TrashMinderManager:
             self._refresh_pickup(now)
             prefix = "[Test] " if manual else ""
             services = list(self.opts.get(CONF_NOTIFY, []))
+            entities = list(self.opts.get(CONF_NOTIFY_ENTITIES, []))
+            if not services and not entities:
+                services = [FALLBACK_NOTIFY_SERVICE]  # HA's built-in notification bell
             path, media_id = self._media_file()
             result: dict[str, Any] = {"checked": now.isoformat(), "pickup": self.pickup.day.isoformat()}
 
@@ -249,6 +254,7 @@ class TrashMinderManager:
                     + ".",
                     path if self.last_image else None,
                     self._image_url(),
+                    entities,
                 )
                 return
 
@@ -273,6 +279,7 @@ class TrashMinderManager:
                         f"Bins confirmed at the curb for {self._relative_day(now)} pickup{bins}.",
                         path,
                         self._image_url(),
+                        entities,
                     )
             else:
                 await async_notify(
@@ -283,6 +290,7 @@ class TrashMinderManager:
                     f"{bins} - please put the bins out. ({detection.description})",
                     path,
                     self._image_url(),
+                    entities,
                 )
 
     def _image_url(self) -> str | None:

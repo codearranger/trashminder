@@ -1,18 +1,21 @@
 {
   "config": {
-    "abort": {"already_configured": "TrashMinder is already set up for this camera."},
-    "error": {"no_notify": "Pick at least one notification service."},
+    "abort": {
+      "already_configured": "TrashMinder is already set up for this camera."
+    },
     "step": {
       "user": {
         "title": "TrashMinder: devices",
-        "description": "Choose the camera that can see your curb, the AI Task entity that analyses the picture (set one up under Settings > Devices & services, e.g. OpenAI, Google Gemini or Anthropic), and where to send reminders.",
+        "description": "Choose the camera that can see your curb and the AI Task entity that analyses the picture (set one up under Settings > Devices & services, e.g. OpenAI, Google Gemini or Anthropic). Notifications are optional: leave both notification fields empty and reminders appear in Home Assistant's own notification bell.",
         "data": {
           "camera_entity": "Camera",
           "ai_task_entity": "AI Task",
-          "notify_services": "Notification services"
+          "notify_services": "Notification services (optional)",
+          "notify_entities": "Notify entities (optional)"
         },
         "data_description": {
-          "notify_services": "Any notify service, e.g. notify.mobile_app_your_phone or notify.pushover. The snapshot is attached for mobile_app, pushover and telegram."
+          "notify_services": "Any notify action, e.g. notify.mobile_app_your_phone, notify.pushover or notify.telegram. The snapshot is attached for mobile_app, pushover and telegram.",
+          "notify_entities": "Notify entities (the newer notify.send_message style). Text only."
         }
       },
       "schedule": {
@@ -65,14 +68,18 @@
     }
   },
   "options": {
-    "error": {"no_notify": "Pick at least one notification service."},
     "step": {
       "user": {
         "title": "TrashMinder: devices",
         "data": {
           "camera_entity": "Camera",
           "ai_task_entity": "AI Task",
-          "notify_services": "Notification services"
+          "notify_services": "Notification services (optional)",
+          "notify_entities": "Notify entities (optional)"
+        },
+        "data_description": {
+          "notify_services": "Any notify action, e.g. notify.mobile_app_your_phone, notify.pushover or notify.telegram. The snapshot is attached for mobile_app, pushover and telegram.",
+          "notify_entities": "Notify entities (the newer notify.send_message style). Text only."
         }
       },
       "schedule": {
@@ -113,19 +120,44 @@
   "selector": {
     "weekday": {
       "options": {
-        "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday",
-        "fri": "Friday", "sat": "Saturday", "sun": "Sunday"
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
       }
     }
   },
   "entity": {
     "binary_sensor": {
-      "bin_at_curb": {"name": "Bins at curb"},
-      "monitoring": {"name": "Monitoring"}
+      "bin_at_curb": {
+        "name": "Bins at curb"
+      },
+      "monitoring": {
+        "name": "Monitoring"
+      }
     },
-    "sensor": {"next_pickup": {"name": "Next pickup"}},
-    "button": {"check_now": {"name": "Check now"}},
-    "switch": {"enabled": {"name": "Monitoring enabled"}},
-    "image": {"last_snapshot": {"name": "Last snapshot"}}
+    "sensor": {
+      "next_pickup": {
+        "name": "Next pickup"
+      }
+    },
+    "button": {
+      "check_now": {
+        "name": "Check now"
+      }
+    },
+    "switch": {
+      "enabled": {
+        "name": "Monitoring enabled"
+      }
+    },
+    "image": {
+      "last_snapshot": {
+        "name": "Last snapshot"
+      }
+    }
   }
 }

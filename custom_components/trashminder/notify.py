@@ -31,8 +31,13 @@ async def async_notify(
     message: str,
     image_path: str | None = None,
     image_url: str | None = None,
+    entities: list[str] | None = None,
 ) -> None:
-    """Notify every configured service; failures are logged, never raised."""
+    """Notify every configured target; failures are logged, never raised.
+
+    ``services`` are legacy ``notify.<name>`` actions (image attached where the
+    platform supports it); ``entities`` are notify entities, which only take text.
+    """
     allowed = bool(image_path) and hass.config.is_allowed_path(image_path)
     for service in services:
         name = service.removeprefix("notify.")
@@ -51,3 +56,13 @@ async def async_notify(
             await hass.services.async_call("notify", name, payload, blocking=True)
         except HomeAssistantError as err:
             _LOGGER.error("Notification via notify.%s failed: %s", name, err)
+    if entities:
+        try:
+            await hass.services.async_call(
+                "notify",
+                "send_message",
+                {"entity_id": entities, "title": title, "message": message},
+                blocking=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.error("Notification via notify entities %s failed: %s", entities, err)

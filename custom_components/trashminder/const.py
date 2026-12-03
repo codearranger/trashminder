@@ -8,6 +8,7 @@ PLATFORMS = ["binary_sensor", "sensor", "button", "switch", "image"]
 CONF_CAMERA = "camera_entity"
 CONF_AI_TASK = "ai_task_entity"
 CONF_NOTIFY = "notify_services"
+CONF_NOTIFY_ENTITIES = "notify_entities"
 CONF_PICKUP_DAY = "pickup_day"
 CONF_START_TIME = "start_time"
 CONF_END_TIME = "end_time"
@@ -31,6 +32,9 @@ DEFAULT_END_TIME = "07:00:00"
 DEFAULT_LEAD_DAYS = 1
 DEFAULT_INTERVAL = 60
 INTERVAL_OPTIONS = [15, 30, 60, 120]
+
+# Used when no notification target is chosen: the notification bell in the HA UI.
+FALLBACK_NOTIFY_SERVICE = "notify.persistent_notification"
 
 # Seconds
 SNAPSHOT_TIMEOUT = 20
