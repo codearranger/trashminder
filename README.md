@@ -102,6 +102,41 @@ Infrared night images make dark bins hard to see. Put a strip of **reflective ta
 
 Use them in your own automations, for example a dashboard card, or to turn on a light until the bins are out.
 
+## Dashboard card
+
+Paste this into a dashboard (**Edit → Add card → Manual**) for a snapshot of the last check plus status and controls:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: picture-entity
+    entity: image.trashminder_last_snapshot
+    name: "Curb: last check"
+    show_state: false
+  - type: entities
+    title: Trash
+    entities:
+      - entity: binary_sensor.trashminder_bins_at_curb
+        name: Bins at curb
+        secondary_info: last-changed
+      - type: attribute
+        entity: binary_sensor.trashminder_bins_at_curb
+        attribute: confidence
+        name: AI confidence
+      - entity: sensor.trashminder_next_pickup
+        name: Next pickup
+      - type: attribute
+        entity: sensor.trashminder_next_pickup
+        attribute: bins
+        name: Bins this pickup
+      - entity: binary_sensor.trashminder_monitoring
+        name: Monitoring window
+      - entity: switch.trashminder_monitoring_enabled
+        name: Reminders enabled
+      - entity: button.trashminder_check_now
+        name: Check now (sends a test)
+```
+
 ## Troubleshooting
 
 - **Press *Check now*.** It runs the whole pipeline and sends a `[Test]` notification. The `Bins at curb` entity shows the AI's reasoning in its `description` attribute, and `Last snapshot` shows exactly what it saw.

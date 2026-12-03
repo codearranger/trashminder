@@ -102,8 +102,25 @@ class TrashMinderManager:
         self.enabled = stored.get("enabled", True)
         self.detected_pickup = stored.get("detected_pickup")
         self.last = stored.get("last", {})
+        await self._async_restore_last_image()
         self._refresh_pickup(dt_util.now())
         self._unsub = async_track_time_change(self.hass, self._tick, second=5)
+
+    async def _async_restore_last_image(self) -> None:
+        """Reload the last analysed frame so the image entity survives restarts."""
+        path, _ = self._media_file()
+
+        def _load() -> tuple[bytes, float] | None:
+            try:
+                with open(path, "rb") as fh:
+                    return fh.read(), os.stat(path).st_mtime
+            except OSError:
+                return None
+
+        loaded = await self.hass.async_add_executor_job(_load)
+        if loaded:
+            self.last_image, mtime = loaded
+            self.last_image_time = dt_util.utc_from_timestamp(mtime)
 
     async def async_unload(self) -> None:
         if self._unsub:
