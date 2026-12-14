@@ -3,11 +3,13 @@
 Strategy, in order:
 
 1. ``go2rtc_stream`` option set -> pull a frame from that go2rtc stream.
-2. Google Home / Nest cameras without an RTSP stream are WebRTC-only and have
-   no real still image (HA returns a dummy), so register the camera in go2rtc
-   using HA's own Nest credentials and decode a single live keyframe.
-3. Everything else: ask Home Assistant for the camera's still image (ONVIF,
+2. Everything else: ask Home Assistant for the camera's still image (ONVIF,
    RTSP/generic, UniFi, Reolink, Ring, Nest cameras with RTSP, ...).
+
+Google Home / Nest cameras without an RTSP stream are WebRTC-only and have no
+real still image (Home Assistant returns a dummy). TrashMinder never touches
+another integration's credentials, so for those cameras the user adds the
+camera to go2rtc themselves and sets ``go2rtc_stream`` (see the README).
 
 Frames are returned at native resolution (never downscaled).
 """
@@ -16,15 +18,12 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
-from urllib.parse import quote
 
 from aiohttp import ClientError, ClientTimeout
 
 from homeassistant.components import camera as camera_component
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_entry_oauth2_flow
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -95,7 +94,6 @@ class SnapshotSource:
         self._configured_stream = (go2rtc_stream or "").strip()
         self._resolved_url: str | None = None
         self._lock = asyncio.Lock()
-        self._nest_stream = "trashminder_" + camera_entity.replace("camera.", "")
 
     # ------------------------------------------------------------------ API
     async def async_get_jpeg(self) -> bytes:
@@ -111,12 +109,14 @@ class SnapshotSource:
 
             # Nest / Google Home cameras that expose no RTSP stream are WebRTC-only.
             # Home Assistant hands back a dummy placeholder for their "still image",
-            # so never use that: go straight to go2rtc.
+            # so never analyse that: tell the user how to add a go2rtc stream.
             if self._is_nest() and not await self._has_stream_source():
-                try:
-                    return await self._frame_from_nest()
-                except SnapshotError as err:
-                    errors.append(f"Nest via go2rtc: {err}")
+                if not self._configured_stream:
+                    errors.append(
+                        "this Google Home / Nest camera has no still image; add it to "
+                        "go2rtc and set the go2rtc stream name in the TrashMinder "
+                        "options (see the README)"
+                    )
                 raise SnapshotError("; ".join(errors))
 
             try:
@@ -163,17 +163,12 @@ class SnapshotSource:
             "TrashMinder options)"
         )
 
-    async def _frame_from_go2rtc(self, stream: str, register=None) -> bytes:
-        """Pull a one-keyframe MP4 for ``stream`` and decode it.
-
-        ``register`` is an async callable that creates the stream when go2rtc
-        answers 404 (add-on restarted / first use).
-        """
+    async def _frame_from_go2rtc(self, stream: str) -> bytes:
+        """Pull a one-keyframe MP4 for ``stream`` and decode it."""
         base = await self._go2rtc_base()
         session = async_get_clientsession(self.hass)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + 25
-        registered = False
         attempt = 0
         while attempt < len(FRAME_ATTEMPT_TIMEOUTS):
             budget = min(FRAME_ATTEMPT_TIMEOUTS[attempt], deadline - loop.time())
@@ -185,10 +180,8 @@ class SnapshotSource:
                     params={"src": stream},
                     timeout=ClientTimeout(total=budget),
                 ) as resp:
-                    if resp.status == 404 and register and not registered:
-                        await register(base)
-                        registered = True
-                        continue  # same attempt, stream now exists
+                    if resp.status == 404:
+                        raise SnapshotError(f"go2rtc has no stream named '{stream}'")
                     if resp.status == 200:
                         data = await resp.read()
                         if data:
@@ -201,48 +194,3 @@ class SnapshotSource:
                 _LOGGER.debug("frame attempt %s for %s timed out", attempt + 1, stream)
             attempt += 1
         raise SnapshotError(f"no decodable frame from go2rtc stream '{stream}'")
-
-    async def _frame_from_nest(self) -> bytes:
-        return await self._frame_from_go2rtc(self._nest_stream, register=self._register_nest)
-
-    async def _register_nest(self, base: str) -> None:
-        """Create a go2rtc ``nest:`` stream using Home Assistant's Nest credentials."""
-        ent = er.async_get(self.hass).async_get(self.camera_entity)
-        device = dr.async_get(self.hass).async_get(ent.device_id) if ent and ent.device_id else None
-        entry = (
-            self.hass.config_entries.async_get_entry(ent.config_entry_id)
-            if ent and ent.config_entry_id
-            else None
-        )
-        if not (device and entry):
-            raise SnapshotError("cannot resolve the Nest device / config entry")
-
-        sdm_name = next((i[1] for i in device.identifiers if i[0] == NEST_DOMAIN), None)
-        if not sdm_name:
-            raise SnapshotError("Nest device id not found")
-        try:
-            impl = await config_entry_oauth2_flow.async_get_config_entry_implementation(
-                self.hass, entry
-            )
-            src = (
-                "nest:?client_id={cid}&client_secret={sec}&refresh_token={rt}"
-                "&project_id={pid}&device_id={did}"
-            ).format(
-                cid=quote(impl.client_id, safe=""),
-                sec=quote(impl.client_secret, safe=""),
-                rt=quote(entry.data["token"]["refresh_token"], safe=""),
-                pid=quote(entry.data["project_id"], safe=""),
-                did=quote(sdm_name.split("/")[-1], safe=""),  # bare id, not the full path
-            )
-        except (KeyError, HomeAssistantError) as err:
-            raise SnapshotError(f"Nest credentials unavailable: {err}") from err
-
-        session = async_get_clientsession(self.hass)
-        async with session.put(
-            f"{base}/api/streams",
-            params={"name": self._nest_stream, "src": src},
-            timeout=ClientTimeout(total=5),
-        ) as resp:
-            if resp.status >= 400:
-                raise SnapshotError(f"go2rtc refused the Nest stream (HTTP {resp.status})")
-        _LOGGER.debug("Registered go2rtc Nest stream %s", self._nest_stream)

@@ -45,7 +45,7 @@ from .const import (
     STORAGE_VERSION,
 )
 from .detect import DetectionError, async_detect
-from .notify import async_notify
+from .notify import async_notify, wants_image_file
 from .prompts import build_prompt
 from .schedule import (
     WEEKDAYS,
@@ -66,6 +66,31 @@ def _parse_time(value: str, fallback: str) -> time:
         return time.fromisoformat(value)
     except (TypeError, ValueError):
         return time.fromisoformat(fallback)
+
+
+def image_file_path(hass: HomeAssistant, entry_id: str) -> str:
+    """Private attachment file for one entry (not media, not served by HA)."""
+    return hass.config.path(DOMAIN, f"{entry_id}.jpg")
+
+
+def _write_file(path: str, data: bytes) -> None:
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+
+
+def remove_file(path: str) -> None:
+    """Delete ``path`` and its folder if that leaves the folder empty."""
+    try:
+        os.remove(path)
+    except OSError:
+        return
+    try:
+        os.rmdir(os.path.dirname(path))
+    except OSError:
+        pass
 
 
 class TrashMinderManager:
@@ -107,15 +132,29 @@ class TrashMinderManager:
         self._unsub = async_track_time_change(self.hass, self._tick, second=5)
 
     async def _async_restore_last_image(self) -> None:
-        """Reload the last analysed frame so the image entity survives restarts."""
-        path, _ = self._media_file()
+        """Reload the last analysed frame so the image entity survives restarts.
+
+        Older versions kept the frame in the media folder, where every Home
+        Assistant user could browse it. That copy is read once and deleted.
+        The private attachment file (only kept while a Pushover or Telegram
+        target is configured) is used after that.
+        """
+        legacy = self._legacy_media_file()
+        private = self._image_file()
+        keep_private = wants_image_file(self._services())
 
         def _load() -> tuple[bytes, float] | None:
-            try:
-                with open(path, "rb") as fh:
-                    return fh.read(), os.stat(path).st_mtime
-            except OSError:
-                return None
+            loaded = None
+            for path in (private, legacy):
+                try:
+                    with open(path, "rb") as fh:
+                        loaded = loaded or (fh.read(), os.stat(path).st_mtime)
+                except OSError:
+                    continue
+            remove_file(legacy)
+            if not keep_private:
+                remove_file(private)
+            return loaded
 
         loaded = await self.hass.async_add_executor_job(_load)
         if loaded:
@@ -214,16 +253,31 @@ class TrashMinderManager:
             return "tomorrow's"
         return f"{self.pickup.day.strftime('%A')}'s"
 
-    def _media_file(self) -> tuple[str, str]:
-        """(filesystem path, media-source id) for the current frame."""
-        media_dir = self.hass.config.media_dirs.get("local") or self.hass.config.path("media")
-        rel = f"{DOMAIN}/{self.entry.entry_id}.jpg"
-        return os.path.join(media_dir, rel), f"media-source://media_source/local/{rel}"
+    def _services(self) -> list[str]:
+        services = list(self.opts.get(CONF_NOTIFY, []))
+        if not services and not self.opts.get(CONF_NOTIFY_ENTITIES):
+            services = [FALLBACK_NOTIFY_SERVICE]  # HA's built-in notification bell
+        return services
 
-    def _write_frame(self, path: str, data: bytes) -> None:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as fh:
-            fh.write(data)
+    def _image_file(self) -> str:
+        """Private copy of the frame for Pushover / Telegram attachments.
+
+        Lives in ``<config>/trashminder/``: outside the media folder and not
+        served over HTTP by Home Assistant.
+        """
+        return image_file_path(self.hass, self.entry.entry_id)
+
+    def _legacy_media_file(self) -> str:
+        """Where versions before 2.1 kept the frame (inside the media folder)."""
+        media_dir = self.hass.config.media_dirs.get("local") or self.hass.config.path("media")
+        return os.path.join(media_dir, DOMAIN, f"{self.entry.entry_id}.jpg")
+
+    def _image_media_id(self) -> str:
+        """Media-source id of the authenticated ``Last snapshot`` image entity."""
+        ent = self.image_entity
+        if ent is None or not ent.entity_id:
+            raise DetectionError("the Last snapshot image entity is not set up yet")
+        return f"media-source://image/{ent.entity_id}"
 
     async def async_check(self, manual: bool = False) -> None:
         """Grab a frame, analyse it, update state and notify."""
@@ -234,26 +288,26 @@ class TrashMinderManager:
             now = dt_util.now()
             self._refresh_pickup(now)
             prefix = "[Test] " if manual else ""
-            services = list(self.opts.get(CONF_NOTIFY, []))
+            services = self._services()
             entities = list(self.opts.get(CONF_NOTIFY_ENTITIES, []))
-            if not services and not entities:
-                services = [FALLBACK_NOTIFY_SERVICE]  # HA's built-in notification bell
-            path, media_id = self._media_file()
+            # A real file is only needed for Pushover / Telegram attachments.
+            path = self._image_file() if wants_image_file(services) else None
             result: dict[str, Any] = {"checked": now.isoformat(), "pickup": self.pickup.day.isoformat()}
 
             try:
                 frame = await self.source.async_get_jpeg()
                 self.last_image, self.last_image_time = frame, now
-                await self.hass.async_add_executor_job(self._write_frame, path, frame)
                 if self.image_entity is not None:
                     self.image_entity.async_write_ha_state()
+                if path:
+                    await self.hass.async_add_executor_job(_write_file, path, frame)
                 prompt = build_prompt(
                     self.opts.get(CONF_BIN_MARKER, ""),
                     self.opts.get(CONF_EXTRA_HINTS, ""),
                     self.opts.get(CONF_CUSTOM_PROMPT, ""),
                 )
                 detection = await async_detect(
-                    self.hass, self.opts[CONF_AI_TASK], prompt, media_id
+                    self.hass, self.opts[CONF_AI_TASK], prompt, self._image_media_id()
                 )
             except (SnapshotError, DetectionError, OSError) as err:
                 _LOGGER.warning("TrashMinder check failed: %s", err)
@@ -269,7 +323,7 @@ class TrashMinderManager:
                     f"for {self._relative_day(now)} pickup"
                     + (f" ({self.bins})" if self.bins else "")
                     + ".",
-                    path if self.last_image else None,
+                    path if path and self.last_image else None,
                     self._image_url(),
                     entities,
                 )

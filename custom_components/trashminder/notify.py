@@ -13,6 +13,14 @@ from homeassistant.exceptions import HomeAssistantError
 _LOGGER = logging.getLogger(__name__)
 
 
+FILE_PLATFORMS = ("pushover", "telegram")
+
+
+def wants_image_file(services: list[str]) -> bool:
+    """True if a target needs the frame as a file on disk (Pushover, Telegram)."""
+    return any(s.removeprefix("notify.").startswith(FILE_PLATFORMS) for s in services)
+
+
 def build_data(service: str, image_path: str | None, image_url: str | None, allowed: bool) -> dict:
     """Return the ``data`` payload carrying the image for this notify service."""
     if service.startswith("mobile_app_") and image_url:
@@ -45,10 +53,11 @@ async def async_notify(
         data = build_data(name, image_path, image_url, allowed)
         if data:
             payload["data"] = data
-        elif image_path and not allowed and name.startswith(("pushover", "telegram")):
+        elif image_path and not allowed and name.startswith(FILE_PLATFORMS):
             _LOGGER.warning(
-                "%s is outside allowlist_external_dirs, so the image was not attached "
-                "to the %s notification",
+                "%s is not in allowlist_external_dirs, so the image was not attached "
+                "to the %s notification. Add its folder to allowlist_external_dirs "
+                "(see the TrashMinder README)",
                 image_path,
                 name,
             )

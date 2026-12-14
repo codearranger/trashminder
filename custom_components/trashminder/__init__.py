@@ -5,7 +5,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN, PLATFORMS
-from .manager import TrashMinderManager
+from .manager import TrashMinderManager, image_file_path, remove_file
 
 TrashMinderConfigEntry = ConfigEntry  # runtime_data is a TrashMinderManager
 
@@ -30,3 +30,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: TrashMinderConfigEntry)
 
 async def _async_reload(hass: HomeAssistant, entry: TrashMinderConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TrashMinderConfigEntry) -> None:
+    """Delete the private attachment file when the entry is removed."""
+    await hass.async_add_executor_job(remove_file, image_file_path(hass, entry.entry_id))

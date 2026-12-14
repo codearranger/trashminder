@@ -21,7 +21,7 @@ graph TD
     G -->|window closes| H
 ```
 
-- **Any camera**: anything that gives Home Assistant a still image works (ONVIF, RTSP, UniFi, Reolink, Ring, ...). **Google Home / Nest cameras** work too, even though Google removed their still-image API. See [Camera support](#camera-support).
+- **Any camera**: anything that gives Home Assistant a still image works (ONVIF, RTSP, UniFi, Reolink, Ring, ...). **Google Home / Nest cameras** work too through a go2rtc stream that you add, even though Google removed their still-image API. See [Camera support](#camera-support).
 - **Any AI**: it uses Home Assistant's [AI Task](https://www.home-assistant.io/integrations/ai_task/), so you pick the provider (OpenAI, Google Gemini, Anthropic, local models, ...). TrashMinder never sees an API key.
 - **Any notification, or none**: use Home Assistant's built-in notification bell (the default, no setup), the Companion mobile app, or any other `notify` service. The snapshot is attached for the mobile app, Pushover and Telegram.
 - **Smart schedule**: it monitors from the evening before pickup until pickup morning, with a holiday-aware pickup day and optional alternate-week bins (for example recycling every other week).
@@ -36,7 +36,7 @@ graph TD
 
    [![Add the integration to your Home Assistant.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=trashminder)
 
-Requirements: Home Assistant **2025.8 or newer** (for AI Task) and at least one AI Task entity, for example from the [OpenAI](https://www.home-assistant.io/integrations/openai_conversation/), [Google Generative AI](https://www.home-assistant.io/integrations/google_generative_ai_conversation/) or [Anthropic](https://www.home-assistant.io/integrations/anthropic/) integration.
+Requirements: Home Assistant **2025.10 or newer** (for AI Task) and at least one AI Task entity, for example from the [OpenAI](https://www.home-assistant.io/integrations/openai_conversation/), [Google Generative AI](https://www.home-assistant.io/integrations/google_generative_ai_conversation/) or [Anthropic](https://www.home-assistant.io/integrations/anthropic/) integration.
 
 ## Setup
 
@@ -59,12 +59,26 @@ TrashMinder asks Home Assistant for the camera's still image, so any camera that
 
 ### Google Home / Nest cameras
 
-Google's still-image API (`GenerateImage`) stopped working for cameras moved to the Google Home app. These cameras only offer WebRTC, and Home Assistant itself returns a dummy black image for them. TrashMinder detects this case and instead:
+Google's still-image API (`GenerateImage`) stopped working for cameras moved to the Google Home app. These cameras only offer WebRTC, and Home Assistant itself returns a dummy black image for them. TrashMinder can't analyse that, and it never reads the Nest integration's credentials, so you add the camera to [go2rtc](https://github.com/AlexxIT/go2rtc) yourself and TrashMinder pulls frames from that stream.
 
-1. registers the camera in [go2rtc](https://github.com/AlexxIT/go2rtc), using the credentials from Home Assistant's own Nest integration (TrashMinder doesn't store them itself, but go2rtc 1.10+ saves registered streams, including the Nest refresh token, in its own `go2rtc.yaml`), and
-2. grabs one live keyframe and decodes it to a full-resolution JPEG.
+1. **Install go2rtc.** On Home Assistant OS, install the **go2rtc add-on** (**1.10.0 or newer**; 1.9.15 can hang on a cold stream). TrashMinder finds it automatically. Otherwise enter its URL under *Advanced → go2rtc URL*.
+2. **Collect your Nest credentials.** You need four values from your own Google [Device Access](https://developers.google.com/nest/device-access/get-started) setup, the same project you created for Home Assistant's Nest integration:
+   - `client_id` and `client_secret`: the OAuth client in your Google Cloud project
+   - `project_id`: the Device Access project ID
+   - `refresh_token`: create one by following Google's [Authorize an account](https://developers.google.com/nest/device-access/authorize) guide
+3. **Add the camera to go2rtc.** Either:
+   - open the go2rtc web UI (port 1984), choose **Add → Google Nest**, enter the four values, press **login** and add your camera from the list, or
+   - add it to `go2rtc.yaml` yourself:
 
-**You need go2rtc**: on Home Assistant OS install the **go2rtc add-on** (**1.10.0 or newer**; 1.9.15 can hang on a cold stream). It is found automatically. Otherwise enter its URL under *Advanced*. A snapshot takes about 3 to 4 seconds.
+     ```yaml
+     streams:
+       curb_camera: nest:?client_id=***&client_secret=***&refresh_token=***&project_id=***&device_id=***
+     ```
+
+   Check the stream plays in the go2rtc web UI before moving on.
+4. **Point TrashMinder at it.** Under **Configure → Advanced → go2rtc stream name**, enter the stream name (`curb_camera` above). Keep your Nest camera selected as the camera entity.
+
+Your Nest refresh token then lives in go2rtc's configuration, which you control. Treat `go2rtc.yaml` like a password file. A snapshot takes about 3 to 4 seconds.
 
 ### Any other WebRTC / RTSP camera in go2rtc
 
@@ -78,10 +92,26 @@ Notifications are **optional and need no extra service**. Leave the notification
 |--------|-------|
 | *(nothing selected)*: HA notification bell | text only |
 | `notify.mobile_app_*` (HA Companion app) | ✅ attached (via the `Last snapshot` image entity) |
-| `notify.pushover` ([Pushover integration](https://www.home-assistant.io/integrations/pushover/), optional) | ✅ attached (field-tested) |
-| `notify.telegram*` | attached (not yet field-tested) |
+| `notify.pushover` ([Pushover integration](https://www.home-assistant.io/integrations/pushover/), optional) | ✅ attached (field-tested), needs one line of YAML, see below |
+| `notify.telegram*` | attached (not yet field-tested), needs one line of YAML, see below |
 | any other `notify.*` action | text only |
 | notify entities (`notify.send_message` style) | text only |
+
+### Where snapshots are kept
+
+Camera frames never go into the Home Assistant media folder, so they don't show up in the media browser. The AI gets the frame from the `Last snapshot` image entity, which Home Assistant only serves to signed-in users.
+
+Pushover and Telegram need the image as a file. Only when one of those targets is configured, TrashMinder keeps the latest frame at `/config/trashminder/<entry id>.jpg`. Home Assistant does not serve that folder. Home Assistant only lets notifications read files from allowed folders, so add it to `configuration.yaml` once and restart:
+
+```yaml
+homeassistant:
+  allowlist_external_dirs:
+    - /config/trashminder
+```
+
+Without that line the notification still arrives, just without the picture, and the log says why. Remove the Pushover and Telegram targets and the file is deleted when you save that change.
+
+Upgrading from 2.0: the old copy in `/media/trashminder/` is deleted automatically on first start.
 
 Pushover is just one choice, not a requirement. Messages look like **"Take the bins out: Bins not seen at the curb. Tomorrow's pickup (Trash, Yard Waste) - please put the bins out."** If the check itself fails (camera down, AI error) you get a "could not check" notification rather than silence.
 
@@ -142,7 +172,8 @@ cards:
 - **Press *Check now*.** It runs the whole pipeline and sends a `[Test]` notification. The `Bins at curb` entity shows the AI's reasoning in its `description` attribute, and `Last snapshot` shows exactly what it saw.
 - **"go2rtc not reachable"**: install or start the go2rtc add-on, or set its URL under *Advanced*.
 - **Detection is unreliable at night**: add a reflective marker, mention it in the settings, or try a stronger AI model in your AI Task integration.
-- **No image in Pushover / Telegram**: the file lives under the Home Assistant media folder (`/media/trashminder/`). Make sure it is not blocked by `allowlist_external_dirs`.
+- **No image in Pushover / Telegram**: add `/config/trashminder` to `allowlist_external_dirs`, as shown under [Where snapshots are kept](#where-snapshots-are-kept).
+- **"this Google Home / Nest camera has no still image"**: add the camera to go2rtc and set its stream name, as shown under [Google Home / Nest cameras](#google-home--nest-cameras).
 - Logs: set `custom_components.trashminder: debug` under `logger:` in `configuration.yaml`.
 
 ## Migrating from v1 (AppDaemon)
